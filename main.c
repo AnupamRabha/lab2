@@ -2,45 +2,55 @@
 #include <stdbool.h>
 #include "tm4c123gh6pm.h"
 
+void delayMs(int n);
+
 int main(void)
 {
-    // Enable clock for Port F
-    SYSCTL_RCGC2_R |= 0x20;
 
-    // Unlock PF0
-    GPIO_PORTF_LOCK_R = 0x4C4F434B;
-    GPIO_PORTF_CR_R   = 0x1F;   // Allow changes on PF0–PF4
 
-    // Digital enable PF0–PF4
-    GPIO_PORTF_DEN_R  = 0x1F;
+ SYSCTL_RCGC2_R |= 0x20;
+ GPIO_PORTF_LOCK_R = 0x4C4F434B;
+ GPIO_PORTF_CR_R = 0x1F;
+ GPIO_PORTF_DEN_R = 0x1F;
+ GPIO_PORTF_DIR_R = 0x0E;
+ GPIO_PORTF_PUR_R = 0x11;
+ // Enable clock for Port F
+ // Unlock PF0
+ // Allow changes to PF4-0
+ // Digital enable PF4-0
+ // PF1-3 output, PF4 input
+ // Pull-up on PF4, PF0
+ int state = 0; // 0 = Red, 1 = Green, 2 = Blue
 
-    // Set direction: PF1, PF2, PF3 -> output (LEDs), PF0 & PF4 -> input (switches)
-    GPIO_PORTF_DIR_R  = 0x0E;
 
-    // Enable pull-ups on PF0 & PF4 (SW2 and SW1)
-    GPIO_PORTF_PUR_R  = 0x11;
 
-    while (1)
-    {
-        // Read switches (active low)
-        int sw1 = (GPIO_PORTF_DATA_R & 0x10) == 0; // SW1 pressed if PF4 = 0
-        int sw2 = (GPIO_PORTF_DATA_R & 0x01) == 0; // SW2 pressed if PF0 = 0
+ while(1)
+ {
+ if ((GPIO_PORTF_DATA_R & 0x10) == 0x00) // SW1 pressed
+ {
+ delayMs(20); // debounce
+ }
 
-        if (sw1 && sw2)
-        {
-            GPIO_PORTF_DATA_R = (GPIO_PORTF_DATA_R & ~0x0E) | 0x06; // PF1+PF2 = Purple
-        }
-        else if (sw1)
-        {
-            GPIO_PORTF_DATA_R = (GPIO_PORTF_DATA_R & ~0x0E) | 0x02; // PF1 = Red
-        }
-        else if (sw2)
-        {
-            GPIO_PORTF_DATA_R = (GPIO_PORTF_DATA_R & ~0x0E) | 0x04; // PF2 = Blue
-        }
-        else
-        {
-            GPIO_PORTF_DATA_R = (GPIO_PORTF_DATA_R & ~0x0E); // All LEDs OFF
-        }
-    }
+ if ((GPIO_PORTF_DATA_R & 0x10) == 0x00)
+ {
+ state = (state + 1) % 3;
+ if (state == 0)
+ GPIO_PORTF_DATA_R = 0x02; // Red
+ else if (state == 1)
+ GPIO_PORTF_DATA_R = 0x08; // Green
+ else if (state == 2)
+ GPIO_PORTF_DATA_R = 0x04; // Blue
+ while ((GPIO_PORTF_DATA_R & 0x10) == 0x00);
+ delayMs(20); // debounce release
+ }
+ }
+}
+
+void delayMs(int n)
+{
+
+
+ volatile int i, j;
+ for(i = 0; i < n; i++)
+ for(j = 0; j < 3180; j++) {}
 }
