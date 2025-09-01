@@ -2,55 +2,62 @@
 #include <stdbool.h>
 #include "tm4c123gh6pm.h"
 
-void delayMs(int n);
+// ==========================
+// Custom Macros
+// ==========================
+#define GPIO_PORTF_BASE   0x40025000
+#define GPIO_PORTF_DATA   (*((volatile uint32_t *)(GPIO_PORTF_BASE + 0x3FC)))
+
+// LED bit masks
+#define RED_LED    (1U << 1)   // PF1
+#define BLUE_LED   (1U << 2)   // PF2
+#define GREEN_LED  (1U << 3)   // PF3
+
+// Switch bit masks
+#define SW2        (1U << 0)   // PF0
+#define SW1        (1U << 4)   // PF4
 
 int main(void)
 {
+    // Enable clock for Port F
+    SYSCTL_RCGC2_R |= 0x20;
 
+    // Unlock PF0
+    GPIO_PORTF_LOCK_R = 0x4C4F434B;
+    GPIO_PORTF_CR_R   = 0x1F;   // Allow changes on PF0–PF4
 
- SYSCTL_RCGC2_R |= 0x20;
- GPIO_PORTF_LOCK_R = 0x4C4F434B;
- GPIO_PORTF_CR_R = 0x1F;
- GPIO_PORTF_DEN_R = 0x1F;
- GPIO_PORTF_DIR_R = 0x0E;
- GPIO_PORTF_PUR_R = 0x11;
- // Enable clock for Port F
- // Unlock PF0
- // Allow changes to PF4-0
- // Digital enable PF4-0
- // PF1-3 output, PF4 input
- // Pull-up on PF4, PF0
- int state = 0; // 0 = Red, 1 = Green, 2 = Blue
+    // Digital enable PF0–PF4
+    GPIO_PORTF_DEN_R  = 0x1F;
 
+    // Set direction: PF1, PF2, PF3 -> output (LEDs), PF0 & PF4 -> input (switches)
+    GPIO_PORTF_DIR_R  = 0x0E;
 
+    // Enable pull-ups on PF0 & PF4 (SW2 and SW1)
+    GPIO_PORTF_PUR_R  = 0x11;
 
- while(1)
- {
- if ((GPIO_PORTF_DATA_R & 0x10) == 0x00) // SW1 pressed
- {
- delayMs(20); // debounce
- }
+    while (1)
+    {
+        // Read switches (active low)
+        int sw1 = ((GPIO_PORTF_DATA & SW1) == 0); // SW1 pressed if PF4 = 0
+        int sw2 = ((GPIO_PORTF_DATA & SW2) == 0); // SW2 pressed if PF0 = 0
 
- if ((GPIO_PORTF_DATA_R & 0x10) == 0x00)
- {
- state = (state + 1) % 3;
- if (state == 0)
- GPIO_PORTF_DATA_R = 0x02; // Red
- else if (state == 1)
- GPIO_PORTF_DATA_R = 0x08; // Green
- else if (state == 2)
- GPIO_PORTF_DATA_R = 0x04; // Blue
- while ((GPIO_PORTF_DATA_R & 0x10) == 0x00);
- delayMs(20); // debounce release
- }
- }
-}
-
-void delayMs(int n)
-{
-
-
- volatile int i, j;
- for(i = 0; i < n; i++)
- for(j = 0; j < 3180; j++) {}
+        if (sw1 && sw2)
+        {
+            // Purple = Red + Blue
+            GPIO_PORTF_DATA = (GPIO_PORTF_DATA & ~(RED_LED | BLUE_LED | GREEN_LED)) | (RED_LED | BLUE_LED);
+        }
+        else if (sw1)
+        {
+            GPIO_PORTF_DATA = (GPIO_PORTF_DATA & ~(RED_LED | BLUE_LED | GREEN_LED)) | RED_LED;
+        }
+        else if (sw2)
+        {
+            GPIO_PORTF_DATA = (GPIO_PORTF_DATA & ~(RED_LED | BLUE_LED | GREEN_LED)) | BLUE_LED;
+        }
+        else
+        {
+            // Turn OFF all LEDs
+            GPIO_PORTF_DATA &= ~(RED_LED | BLUE_LED | GREEN_LED);
+        }
+    }
 }
